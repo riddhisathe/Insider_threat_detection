@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real-time Insider Threat Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        body { background: #f4f6f9; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .navbar { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+        .stat-card { border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); transition: transform 0.2s; }
+        .stat-card:hover { transform: translateY(-5px); }
+        .alert-badge { position: absolute; top: 10px; right: 10px; }
+        .severity-critical { background: #dc3545; color: white; }
+        .severity-high { background: #fd7e14; color: white; }
+        .severity-medium { background: #ffc107; color: black; }
+        .severity-low { background: #28a745; color: white; }
+        .alert-item { border-left: 4px solid; padding: 10px; margin-bottom: 10px; border-radius: 5px; }
+        .pulse { animation: pulse 2s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+        @keyframes slideIn { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+    </style>
+</head>
+<body>
+    <!-- Navbar -->
+    <nav class="navbar navbar-dark">
+        <div class="container-fluid">
+            <span class="navbar-brand mb-0 h1">🛡️ Insider Threat Detection System</span>
+            <div class="d-flex align-items-center text-white">
+                <span class="me-3">👤 {{ session.user }} ({{ session.role }})</span>
+                <a href="/logout" class="btn btn-outline-light btn-sm">Logout</a>
+            </div>
+        </div>
+    </nav>
+
+    <div class="container-fluid mt-4">
+        <!-- Statistics Cards -->
+        <div class="row mb-4">
+            <div class="col-md-3">
+                <div class="card stat-card bg-primary text-white">
+                    <div class="card-body">
+                        <h6><i class="fas fa-users"></i> Active Users</h6>
+                        <h2>{{ active_users }}</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card stat-card bg-warning text-dark" style="cursor: pointer;" onclick="showPendingAlerts()">
+                    <div class="card-body">
+                        <h6><i class="fas fa-exclamation-triangle"></i> Pending Alerts</h6>
+                        <h2 id="pending-count">{{ pending_alerts }}</h2>
+                        <small>Click to view</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card stat-card bg-danger text-white">
+                    <div class="card-body">
+                        <h6><i class="fas fa-fire"></i> Critical Today</h6>
+                        <h2>{{ critical_today }}</h2>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card stat-card bg-success text-white">
+                    <div class="card-body">
+                        <h6><i class="fas fa-shield-alt"></i> System Status</h6>
+                        <h2><span class="pulse">●</span> Active</h2>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Charts Row -->
+        <div class="row mb-4">
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header"><strong>Alert Severity Distribution (7 Days)</strong></div>
+                    <div class="card-body">
+                        <canvas id="severityChart"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card">
+                    <div class="card-header"><strong>Daily Alert Trend</strong></div>
+                    <div class="card-body">
+                        <canvas id="trendChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Real-time Alerts -->
+        <div class="row" id="alerts-section" style="display: none;">
+            <div class="col-md-12">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <strong><i class="fas fa-bell"></i> Real-time Alerts</strong>
+                        <button class="btn btn-sm btn-primary" onclick="refreshAlerts()">
+                            <i class="fas fa-sync"></i> Refresh
+                        </button>
+                    </div>
+                    <div class="card-body" style="max-height: 500px; overflow-y: auto;">
+                        <div id="alerts-container"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Alert Detail Modal -->
+    <div class="modal fade" id="alertModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">Alert Details</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body" id="modal-body"></div>
+                <div class="modal-footer">
+                    <button class="btn btn-danger" onclick="acknowledgeAlert('Malicious')"><i class="fas fa-skull-crossbones"></i> Malicious</button>
+                    <button class="btn btn-warning" onclick="acknowledgeAlert('Negligent')"><i class="fas fa-exclamation-triangle"></i> Negligent</button>
+                    <button class="btn btn-info" onclick="acknowledgeAlert('Review Later')"><i class="fas fa-clock"></i> Review Later</button>
+                    <button class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        const socket = io();
+        let currentAlertId = null;
+
+        // WebSocket connection
+        socket.on('connect', () => {
+            console.log('Connected to server');
+        });
+
+        socket.on('new_alert', (alert) => {
+            console.log('🚨 NEW ALERT RECEIVED:', alert);
+            showAlertPopup(alert);
+            showNotification(alert);
+            refreshAlerts();
+            updatePendingCount();
+            setTimeout(loadCharts, 1000);
+        });
+        
+        socket.on('disconnect', () => {
+            console.log('❌ Disconnected from server');
+        });
+        
+        socket.on('connection_response', (data) => {
+            console.log('✅ Connection confirmed:', data);
+        });
+
+        // Load alerts
+        function refreshAlerts() {
+            fetch('/api/get_alerts?limit=50')
+                .then(r => r.json())
+                .then(alerts => {
+                    const container = document.getElementById('alerts-container');
+                    container.innerHTML = '';
+                    
+                    if (alerts.length === 0) {
+                        container.innerHTML = '<div class="text-center text-muted p-4">No alerts to display</div>';
+                        return;
+                    }
+                    
+                    alerts.forEach(alert => {
+                        const severityClass = `severity-${alert.Severity.toLowerCase()}`;
+                        const borderColor = {
+                            'Critical': '#dc3545',
+                            'High': '#fd7e14',
+                            'Medium': '#ffc107',
+                            'Low': '#28a745'
+                        }[alert.Severity];
+                        
+                        const div = document.createElement('div');
+                        div.className = 'alert-item';
+                        div.style.borderLeftColor = borderColor;
+                        div.style.background = alert.IsAcknowledged ? '#f8f9fa' : 'white';
+                        div.innerHTML = `
+                            <div class="d-flex justify-content-between">
+                                <div>
+                                    <span class="badge ${severityClass}">${alert.Severity}</span>
+                                    <strong>${alert.EventType}</strong>
+                                    ${alert.OrgName ? `<span class="text-muted">- ${alert.OrgName}</span>` : ''}
+                                </div>
+                                <small class="text-muted">${alert.Timestamp}</small>
+                            </div>
+                            <div class="mt-2">${alert.Description}</div>
+                            ${alert.DeviceName ? `<div class="text-muted"><small>Device: ${alert.DeviceName}</small></div>` : ''}
+                            ${alert.IsAcknowledged ? 
+                                `<div class="mt-2"><span class="badge bg-secondary">Acknowledged by ${alert.AcknowledgedBy} - ${alert.AdminFeedback}</span></div>` :
+                                `<button class="btn btn-sm btn-outline-primary mt-2" onclick="showAlertDetail(${alert.AlertID})">View Details</button>`
+                            }
+                        `;
+                        container.appendChild(div);
+                    });
+                });
+        }
+
+        function showAlertDetail(alertId) {
+            currentAlertId = alertId;
+            fetch('/api/get_alerts')
+                .then(r => r.json())
+                .then(alerts => {
+                    const alert = alerts.find(a => a.AlertID === alertId);
+                    document.getElementById('modal-body').innerHTML = `
+                        <p><strong>Alert ID:</strong> ${alert.AlertID}</p>
+                        <p><strong>Event Type:</strong> ${alert.EventType}</p>
+                        <p><strong>Severity:</strong> <span class="badge severity-${alert.Severity.toLowerCase()}">${alert.Severity}</span></p>
+                        <p><strong>Time:</strong> ${alert.Timestamp}</p>
+                        <p><strong>IP Address:</strong> ${alert.IPAddress}</p>
+                        <p><strong>Description:</strong> ${alert.Description}</p>
+                        ${alert.DeviceName ? `<p><strong>Device:</strong> ${alert.DeviceName}</p>` : ''}
+                        ${alert.FileName ? `<p><strong>File:</strong> ${alert.FileName}</p>` : ''}
+                        ${alert.OrgName ? `<p><strong>Organization:</strong> ${alert.OrgName}</p>` : ''}
+                        ${alert.Department ? `<p><strong>Department:</strong> ${alert.Department}</p>` : ''}
+                    `;
+                    new bootstrap.Modal(document.getElementById('alertModal')).show();
+                });
+        }
+        
+        function viewAlertFromPopup(alertId) {
+            // Close the center popup
+            document.querySelectorAll('body > div[style*="position: fixed"]').forEach(el => el.remove());
+            // Show alerts section
+            document.getElementById('alerts-section').style.display = 'block';
+            // Show alert details modal
+            showAlertDetail(alertId);
+        }
+
+        function acknowledgeAlert(feedback) {
+            fetch('/api/acknowledge_alert', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({alert_id: currentAlertId, feedback: feedback})
+            })
+            .then(r => r.json())
+            .then(() => {
+                bootstrap.Modal.getInstance(document.getElementById('alertModal')).hide();
+                refreshAlerts();
+                updatePendingCount();
+            });
+        }
+
+        function updatePendingCount() {
+            fetch('/api/get_alerts')
+                .then(r => r.json())
+                .then(alerts => {
+                    const pending = alerts.filter(a => !a.IsAcknowledged).length;
+                    document.getElementById('pending-count').textContent = pending;
+                });
+        }
+
+        function showNotification(alert) {
+            if (Notification.permission === "granted") {
+                new Notification("🚨 Security Alert", {
+                    body: alert.Description,
+                    icon: "/static/alert-icon.png"
+                });
+            }
+        }
+
+        function showAlertPopup(alert) {
+            const severityIcon = {
+                'Critical': '🔴',
+                'High': '🟠',
+                'Medium': '🟡',
+                'Low': '🟢'
+            }[alert.Severity] || '⚠️';
+            
+            const bgColors = {
+                'Critical': '#dc3545',
+                'High': '#fd7e14',
+                'Medium': '#ffc107',
+                'Low': '#28a745'
+            };
+            
+            // Create center popup
+            const overlay = document.createElement('div');
+            overlay.style.cssText = 'position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.7); z-index: 9999; display: flex; align-items: center; justify-content: center;';
+            
+            const popup = document.createElement('div');
+            popup.className = 'card';
+            popup.style.cssText = 'min-width: 500px; max-width: 600px; box-shadow: 0 10px 40px rgba(0,0,0,0.5); animation: slideIn 0.3s;';
+            const alertId = alert.AlertID;
+            popup.innerHTML = `
+                <div class="card-header text-white" style="background: ${bgColors[alert.Severity]}">
+                    <h4 class="mb-0">${severityIcon} Security Alert - ${alert.Severity}</h4>
+                </div>
+                <div class="card-body">
+                    <h5>${alert.Description}</h5>
+                    ${alert.DeviceName ? `<p class="mb-2"><strong>Device:</strong> ${alert.DeviceName}</p>` : ''}
+                    <p class="mb-2"><strong>IP Address:</strong> ${alert.IPAddress}</p>
+                    <p class="mb-0"><strong>Time:</strong> ${alert.Timestamp}</p>
+                </div>
+                <div class="card-footer text-end">
+                    <button class="btn btn-primary" onclick="viewAlertFromPopup(${alertId})">View Details</button>
+                    <button class="btn btn-secondary" onclick="this.closest('.card').parentElement.remove();">Dismiss</button>
+                </div>
+            `;
+            
+            overlay.appendChild(popup);
+            document.body.appendChild(overlay);
+            
+            // Play alert sound
+            try {
+                const audio = new Audio('data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVgodDbq2EcBj+a2/LDciUFLIHO8tiJNwgZaLvt559NEAxQp+PwtmMcBjiR1/LMeSwFJHfH8N2QQAoUXrTp66hVFApGn+DyvmwhBSuBzvLZiTYIGGS57OihUBELTKXh8bllHAU2jdXvzn0pBSh+zPDajzsKElyx6OyrWBUIQ5zd8sFuJAUuhM/z24k2CBhku+zooVARC0yl4fG5ZRwFNo3V7859KQUofsz');
+                audio.volume = 0.3;
+                audio.play().catch(() => {});
+            } catch(e) {}
+        }
+
+        // Load statistics and charts
+        let severityChart = null;
+        let trendChart = null;
+        
+        function loadCharts() {
+            fetch('/api/get_statistics')
+                .then(r => r.json())
+                .then(data => {
+                    console.log('Chart data:', data);
+                    
+                    // Destroy old charts
+                    if (severityChart) severityChart.destroy();
+                    if (trendChart) trendChart.destroy();
+                    
+                    // Severity chart
+                    const severityCtx = document.getElementById('severityChart');
+                    if (data.severity_distribution && data.severity_distribution.length > 0) {
+                        const colors = {
+                            'Critical': '#dc3545',
+                            'High': '#fd7e14',
+                            'Medium': '#ffc107',
+                            'Low': '#28a745'
+                        };
+                        severityChart = new Chart(severityCtx, {
+                            type: 'doughnut',
+                            data: {
+                                labels: data.severity_distribution.map(d => d.Severity),
+                                datasets: [{
+                                    data: data.severity_distribution.map(d => d.count),
+                                    backgroundColor: data.severity_distribution.map(d => colors[d.Severity] || '#6c757d')
+                                }]
+                            },
+                            options: {
+                                plugins: {
+                                    legend: { display: true, position: 'bottom' }
+                                }
+                            }
+                        });
+                    }
+
+                    // Trend chart
+                    const trendCtx = document.getElementById('trendChart');
+                    if (data.daily_trend && data.daily_trend.length > 0) {
+                        trendChart = new Chart(trendCtx, {
+                            type: 'line',
+                            data: {
+                                labels: data.daily_trend.map(d => d.date),
+                                datasets: [{
+                                    label: 'Alerts',
+                                    data: data.daily_trend.map(d => d.count),
+                                    borderColor: '#667eea',
+                                    backgroundColor: 'rgba(102, 126, 234, 0.1)',
+                                    fill: true,
+                                    tension: 0.4
+                                }]
+                            },
+                            options: {
+                                scales: {
+                                    y: { beginAtZero: true, ticks: { stepSize: 1 } }
+                                }
+                            }
+                        });
+                    }
+                })
+                .catch(err => console.error('Chart error:', err));
+        }
+        
+        loadCharts();
+
+        // Request notification permission
+        if (Notification.permission === "default") {
+            Notification.requestPermission();
+        }
+
+        // Show pending alerts
+        function showPendingAlerts() {
+            // Show alerts section
+            document.getElementById('alerts-section').style.display = 'block';
+            
+            // Scroll to alerts section
+            document.getElementById('alerts-section').scrollIntoView({ behavior: 'smooth', block: 'start' });
+            
+            // Highlight pending alerts after scroll
+            setTimeout(() => {
+                fetch('/api/get_alerts')
+                    .then(r => r.json())
+                    .then(alerts => {
+                        const pending = alerts.filter(a => !a.IsAcknowledged);
+                        if (pending.length === 0) {
+                            return;
+                        }
+                        // Highlight pending alerts
+                        document.querySelectorAll('.alert-item').forEach((item, idx) => {
+                            if (idx < pending.length) {
+                                item.style.animation = 'pulse 1s 3';
+                                item.style.border = '2px solid #ffc107';
+                            }
+                        });
+                    });
+            }, 600);
+        }
+
+        // Initial load
+        refreshAlerts();
+    </script>
+</body>
+</html>

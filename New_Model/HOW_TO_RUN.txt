@@ -1,0 +1,208 @@
+========================================================================
+        HOW TO RUN THE COMPLETE INSIDER THREAT DETECTION SYSTEM
+========================================================================
+
+STEP 1: Install Required Packages
+----------------------------------
+Open Command Prompt and run:
+
+    pip install flask flask-socketio mysql-connector-python wmi watchdog psutil
+
+
+STEP 2: Start MySQL Server
+---------------------------
+Make sure MySQL is running:
+
+    net start MySQL80
+
+
+STEP 3: Run the Complete System
+--------------------------------
+Double-click this file:
+
+    RUN_COMPLETE_SYSTEM.bat
+
+OR run from command prompt:
+
+    RUN_COMPLETE_SYSTEM.bat
+
+
+STEP 4: Enter MySQL Password
+-----------------------------
+When prompted, enter your MySQL root password
+
+
+STEP 5: Access Dashboard
+-------------------------
+The batch file will automatically open the dashboard in your browser.
+If not, manually open:
+
+    http://localhost:5000
+
+Login:
+    Username: admin
+    Password: admin123
+
+
+========================================================================
+                        WHAT GETS STARTED
+========================================================================
+
+The system starts 3 components:
+
+[1] REAL-TIME MONITOR
+    - Detects USB/Phone connections (WMI)
+    - Monitors file access (Watchdog)
+    - Tracks network activity (psutil)
+    - Logs to MySQL database
+    - Generates instant alerts
+
+[2] BEHAVIORAL DETECTOR
+    - ML-based anomaly detection (Isolation Forest)
+    - Analyzes user behavior patterns
+    - Detects deviations from normal activity
+    - Runs every 5 minutes
+    - Creates behavioral alerts
+
+[3] ADMIN DASHBOARD
+    - Web interface at http://localhost:5000
+    - Real-time WebSocket alerts
+    - Interactive charts and statistics
+    - Alert management system
+    - Role-based access control
+
+
+========================================================================
+                        FEATURES INCLUDED
+========================================================================
+
+✓ USB/Phone Detection
+  - Instant alerts when devices connect
+  - Works with Android, iPhone, USB drives
+  - Hardware-level detection (WMI)
+
+✓ File Access Monitoring
+  - Tracks all file operations
+  - Detects restricted file access
+  - Monitors unusual file patterns
+
+✓ Network Activity Tracking
+  - Monitors data transfers
+  - Detects foreign IP connections
+  - Tracks large uploads/downloads
+
+✓ Behavioral Analysis
+  - ML-based anomaly detection
+  - Learns normal user patterns
+  - Flags deviations automatically
+
+✓ Live Dashboard
+  - Real-time alerts (WebSocket)
+  - Interactive charts
+  - Alert acknowledgment
+  - Complete audit trail
+
+
+========================================================================
+                        TESTING THE SYSTEM
+========================================================================
+
+Test 1: USB Detection
+----------------------
+1. Connect a USB drive or phone
+2. Check dashboard for instant alert
+3. Verify entry in MySQL database
+
+Test 2: File Monitoring
+-----------------------
+1. Create file: C:\confidential\test.txt
+2. Open the file
+3. Check dashboard for alert
+
+Test 3: Behavioral Anomaly
+---------------------------
+1. Access many files at unusual time
+2. Wait 5 minutes for ML analysis
+3. Check for behavioral anomaly alert
+
+
+========================================================================
+                        STOPPING THE SYSTEM
+========================================================================
+
+To stop all components:
+1. Close all 3 command prompt windows
+   OR
+2. Press Ctrl+C in each window
+
+
+========================================================================
+                        TROUBLESHOOTING
+========================================================================
+
+Issue: "MySQL connection failed"
+Solution: 
+  - Check MySQL is running: net start MySQL80
+  - Verify password is correct
+  - Ensure database exists
+
+Issue: "Module not found"
+Solution:
+  - Install packages: pip install flask flask-socketio mysql-connector-python wmi watchdog psutil
+
+Issue: "Port 5000 already in use"
+Solution:
+  - Kill process: netstat -ano | findstr :5000
+  - Then: taskkill /PID <pid> /F
+
+Issue: "Dashboard not loading"
+Solution:
+  - Use http://localhost:5000 (not 0.0.0.0)
+  - Check if Flask is running in command window
+  - Look for error messages
+
+
+========================================================================
+                        DATABASE TABLES
+========================================================================
+
+The system uses 6 MySQL tables:
+
+1. organization      - User accounts and roles
+2. user_activity     - All system events
+3. task_insights     - Daily behavioral patterns
+4. alert_logs        - Real-time alerts
+5. restricted_files  - Protected file paths
+6. device_whitelist  - Approved devices
+
+
+========================================================================
+                        SYSTEM REQUIREMENTS
+========================================================================
+
+✓ Windows OS
+✓ Python 3.8+
+✓ MySQL 8.0+
+✓ Administrator privileges (for WMI)
+✓ 200-300 MB RAM
+✓ Port 5000 available
+
+
+========================================================================
+                        SUPPORT
+========================================================================
+
+For issues:
+1. Check command prompt windows for error messages
+2. Verify MySQL is running
+3. Ensure all packages are installed
+4. Check firewall settings for port 5000
+
+
+========================================================================
+                    SYSTEM STATUS: READY TO RUN
+========================================================================
+
+Just run: RUN_COMPLETE_SYSTEM.bat
+
+Good luck! 🚀
